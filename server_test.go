@@ -405,3 +405,43 @@ func TestAddIntegrationDifferentMethodSamePath(t *testing.T) {
 		t.Fatalf("expected GET handler to be called")
 	}
 }
+
+// Fibery asks for the app's config at the address it was given and takes a
+// redirect for an app it can't reach, so the config answers at the prefix
+// with and without a slash after it. A host that mounts the server in its
+// own mux must mount both paths too, or its mux redirects the bare one.
+func TestConfigAnswersAtThePrefixWithAndWithoutASlash(t *testing.T) {
+	cases := []struct {
+		name  string
+		opts  []HandlerOption
+		paths []string
+	}{
+		{name: "id", opts: []HandlerOption{WithIntegrationID("qb")}, paths: []string{"/qb", "/qb/"}},
+		{name: "base path", opts: []HandlerOption{WithBasePath("/integration")}, paths: []string{"/integration", "/integration/"}},
+		{name: "base path and id", opts: []HandlerOption{WithBasePath("apps"), WithIntegrationID("qb")}, paths: []string{"/apps/qb", "/apps/qb/"}},
+		{name: "root", paths: []string{"/"}},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			server := NewServer()
+			err := AddIntegration[testAccountFields, testPage, testWebhookParams, testWebhookReply, testWebhookHeaders, testWebhookNotification, testResourceParams, struct{}, struct{}](
+				context.Background(), server, &routesIntegration{}, tt.opts...,
+			)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			// As the README mounts it: both paths, in the host's own mux.
+			host := http.NewServeMux()
+			for _, p := range tt.paths {
+				host.Handle(p, server.Handler())
+			}
+			for _, p := range tt.paths {
+				res := httptest.NewRecorder()
+				host.ServeHTTP(res, httptest.NewRequest(http.MethodGet, p, nil))
+				if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"version"`) {
+					t.Errorf("GET %s = %d, want the config: %s", p, res.Code, res.Body)
+				}
+			}
+		})
+	}
+}

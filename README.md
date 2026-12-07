@@ -6,12 +6,10 @@ This package provides helpers for building fibsync integrations with optional we
 
 ```go
 server := fibsync.NewServer(
-	fibsync.WithLogger(fibsync.SlogAdapter{Logger: slog.Default()}),
 	fibsync.WithStrictJSON(true),
 )
 
 if err := fibsync.AddIntegration[
-	MyValidateResponse,
 	MyAccountFields,
 	MyPage,
 	MyWebhookParams,
@@ -19,6 +17,8 @@ if err := fibsync.AddIntegration[
 	MyWebhookHeaders,
 	MyWebhookNotification,
 	MyResourceParams,
+	MyOauth1Extra,
+	MyOauth2Extra,
 ](ctx, server, integration,
 	fibsync.WithIntegrationID("quickbooks"),
 ); err != nil {
@@ -367,12 +367,21 @@ mux and build the `http.Server` yourself:
 ```go
 root := http.NewServeMux()
 root.Handle("/", myOtherContent)
+root.Handle("/quickbooks", server.Handler())  // the address given to Fibery
 root.Handle("/quickbooks/", server.Handler()) // integration routes are already prefixed
 ```
+
+Mount both paths. Fibery asks for the app's config at the address it was given
+and reports the app as unreachable if it is answered with a redirect. The server
+answers the config at its prefix with and without a trailing slash, but a host
+mux that only has `/quickbooks/` redirects `/quickbooks` there before the server
+sees the request. Don't wrap the handler in `http.StripPrefix`: set the prefix
+with `WithBasePath` or `WithIntegrationID` instead.
 
 ## Notes
 
 - Register integrations before calling `Serve`.
 - `WithIntegrationID` and `WithBasePath` control route prefixes.
+- There is no logger option: the framework logs through `slog.Default()`, which is also what `InitConfig.Logger` carries. Access records come from `RequestLogMiddleware`.
 - OAuth `access_token` responses are the integration `AccountFields` type.
 - `WebhookPreProcess` receives `rawBody []byte` (exact wire bytes for signature/HMAC verification), typed `headers`, and a framework-decoded `notification`. Use `DecodeJSON(rawBody, &v, strict)` if custom typed decoding of the raw body is also required.
