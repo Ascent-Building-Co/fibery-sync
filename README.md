@@ -231,6 +231,27 @@ without writable fields — a periodic scheduler picking up a queued job. Nothin
 the connector does changes it. The only way to get data in immediately is to POST
 to Fibery's webhook intake and answer the `WebhookTransform` callback.
 
+## Sending a webhook yourself
+
+An integration that knows when its own data changed can tell Fibery, without a
+provider's webhook to forward. Post a notification to the app's intake:
+
+```go
+err := fibsync.PostWebhook(ctx, client, "", account.App, body)
+```
+
+Fibery then calls `WebhookPreProcess` with `body`, and `WebhookTransform` for
+each workspace id it returns, which answers with the rows to set or remove.
+The body is yours to design; sign it and check the signature in pre-process,
+since anyone who knows the app's id can post to the intake. Webhooks must be
+enabled in the sync config (`SyncConfig.Webhooks`) and `__syncAction` declared
+in the schema. `account.App` arrives with every request that carries an account;
+keep it, since a push happens outside any request.
+
+An answer other than 2xx is returned as an `*IntegrationError`. A 2xx means
+pre-process passed; a failing transform is retried by Fibery for about two
+minutes and then dropped, so keep the regular sync able to deliver the same rows.
+
 ## Writable fields (Fibery → source)
 
 A synced field can be made editable in Fibery, with the edit pushed back to the
