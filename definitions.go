@@ -312,6 +312,9 @@ const (
 	Workflow     DataFieldSubtype = "workflow"
 	Avatar       DataFieldSubtype = "avatar"
 	Location     DataFieldSubtype = "location"
+	// JSON, on a Text field, is a fibery/json field: any JSON value, kept
+	// as it was sent.
+	JSON DataFieldSubtype = "json"
 )
 
 type DataFieldFormat struct {
